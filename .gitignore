@@ -6,3 +6,9 @@
 **/*.generated.config.json
 **/node_modules/
 **/dist/
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+*.suo
+*.user

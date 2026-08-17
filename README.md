@@ -9,8 +9,8 @@
    Purview API로 검사하고, 테넌트 정책이 요구하면 해당 활동을 차단합니다.
 
 에이전트와 게이트웨이는 서로 다른 프로세스로 실행됩니다. 게이트웨이는
-Python과 TypeScript 두 구현을 제공하며, 두 구현은 같은 HTTP API와 환경 변수
-계약을 사용합니다. **한 번에 게이트웨이 하나만 실행해야 합니다.**
+Python, TypeScript, .NET 10 세 구현을 제공하며, 세 구현은 같은 HTTP API와
+환경 변수 계약을 사용합니다. **한 번에 게이트웨이 하나만 실행해야 합니다.**
 
 ## 전체 동작 구조
 
@@ -18,12 +18,12 @@ Python과 TypeScript 두 구현을 제공하며, 두 구현은 같은 HTTP API�
 사용자
   │
   ▼
-agent/agent.py
+agent_python/agent.py
   │
   ├─ 1. 프롬프트 DLP 검사 ──────────────┐
   │                                  │
   │                                  ▼
-  │                         Python 또는 TypeScript 게이트웨이
+  │                         Python, TypeScript 또는 .NET 게이트웨이
   │                         ├─ Microsoft Graph / Purview DLP
   │                         └─ Agent 365 Observability
   │
@@ -41,14 +41,14 @@ agent/agent.py
 
 ```text
 .
-├── agent/
+├── agent_python/
 │   ├── agent.py                 Azure OpenAI 채팅 및 게이트웨이 클라이언트
 │   ├── sits.yaml                합성 민감 정보 유형(SIT) 테스트 샘플
 │   ├── requirements.txt         에이전트 Python 의존성
 │   ├── .env                     로컬 에이전트 설정(커밋 금지)
 │   └── .env.example             설명이 포함된 에이전트 설정 템플릿
 │
-├── obs_gateway/                 Python 게이트웨이 구현
+├── obs_gateway_python/          Python 게이트웨이 구현
 │   ├── src/obs_gateway/
 │   │   ├── __main__.py          애플리케이션 조립 및 프로세스 수명 주기
 │   │   ├── config.py            환경 변수 로딩 및 검증
@@ -74,21 +74,34 @@ agent/agent.py
 │   ├── package.json             npm 명령과 의존성 정의
 │   └── .env.example             TypeScript 게이트웨이 설정 템플릿
 │
-├── dlp-policy.ps1              Purview DLP 정책 생성 예제
-└── add-obo-directline-dlp-location.ps1
-                                  기존 정책에 애플리케이션 위치 추가
+├── obs_gateway_dotnet/          .NET 10 게이트웨이 구현
+│   ├── src/ObsGateway/
+│   │   ├── Program.cs           애플리케이션 조립 및 프로세스 수명 주기
+│   │   ├── Config.cs            .env 로딩 및 검증
+│   │   ├── Auth/                Agent 365 및 Graph 토큰 발급
+│   │   ├── Http/                HTTP 라우팅과 JSON 입출력
+│   │   ├── Purview/             DLP 정책 처리와 Graph 통신
+│   │   ├── Telemetry/           이벤트 검증과 span 내보내기
+│   │   └── Shared/              공통 오류와 보조 타입
+│   ├── tests/ObsGateway.Tests/  xUnit 단위 및 HTTP 계약 테스트
+│   ├── ObsGateway.slnx          .NET 솔루션
+│   └── .env.example             .NET 게이트웨이 설정 템플릿
+│
+└── powershells/
+    └── dlp-policy.ps1           Purview DLP 정책 생성 예제
 ```
 
-Python과 TypeScript 게이트웨이의 내부 폴더 이름은 의도적으로 비슷하게
-구성되어 있습니다. 한 구현에서 `purview/dlp_service`를 이해하면 다른
-구현에서도 같은 책임의 모듈을 쉽게 찾을 수 있습니다.
+세 게이트웨이의 내부 폴더 이름은 의도적으로 비슷하게 구성되어 있습니다.
+한 구현에서 `Purview` 또는 `purview` 모듈을 이해하면 다른 구현에서도 같은
+책임의 코드를 쉽게 찾을 수 있습니다.
 
 ## 사전 준비 사항
 
 다음 항목이 준비되어 있어야 합니다.
 
-- Python 3.11 이상
+- Python 3.11 이상(에이전트 및 Python 게이트웨이)
 - TypeScript 게이트웨이를 사용할 경우 Node.js 20 이상
+- .NET 게이트웨이를 사용할 경우 .NET 10 SDK
 - Azure OpenAI 리소스와 배포 이름
 - `DefaultAzureCredential`로 인증 가능한 Azure 사용자 또는 개발 환경
 - Agent 365에서 프로비저닝한 애플리케이션 및 연결 설정
@@ -107,8 +120,8 @@ Purview 정책의 애플리케이션 위치는 `PURVIEW_APPLICATION_ID`와 일�
 저장소 루트에서 에이전트용 가상 환경을 만들고 의존성을 설치합니다.
 
 ```bash
-python3 -m venv agent/.venv
-agent/.venv/bin/python -m pip install -r agent/requirements.txt
+python3 -m venv agent_python/.venv
+agent_python/.venv/bin/python -m pip install -r agent_python/requirements.txt
 ```
 
 그다음 사용할 게이트웨이를 하나 선택합니다.
@@ -116,8 +129,8 @@ agent/.venv/bin/python -m pip install -r agent/requirements.txt
 ### 선택 A: Python 게이트웨이
 
 ```bash
-python3 -m venv obs_gateway/.venv
-obs_gateway/.venv/bin/python -m pip install -e obs_gateway
+python3 -m venv obs_gateway_python/.venv
+obs_gateway_python/.venv/bin/python -m pip install -e obs_gateway_python
 ```
 
 ### 선택 B: TypeScript 게이트웨이
@@ -128,9 +141,18 @@ npm install
 cd ..
 ```
 
-기능과 HTTP 계약은 동일합니다. Python 생태계와 디버깅에 익숙하면 Python
-구현을, Node.js 운영 환경과 TypeScript 도구를 사용한다면 TypeScript 구현을
-선택하면 됩니다.
+### 선택 C: .NET 게이트웨이
+
+```bash
+cd obs_gateway_dotnet
+dotnet restore
+dotnet build
+cd ..
+```
+
+기능과 HTTP 계약은 동일합니다. Python 생태계에 익숙하면 Python 구현을,
+Node.js 운영 환경과 TypeScript 도구를 사용한다면 TypeScript 구현을,
+ASP.NET Core와 .NET 운영 환경을 사용한다면 .NET 구현을 선택하면 됩니다.
 
 ## 2. 환경 변수 설정
 
@@ -138,16 +160,18 @@ cd ..
 입력합니다.
 
 ```bash
-cp agent/.env.example agent/.env
-cp obs_gateway/.env.example obs_gateway/.env
+cp agent_python/.env.example agent_python/.env
+cp obs_gateway_python/.env.example obs_gateway_python/.env
 # 또는 TypeScript 게이트웨이를 사용할 경우
 cp obs_gateway_nodejs/.env.example obs_gateway_nodejs/.env
+# 또는 .NET 게이트웨이를 사용할 경우
+cp obs_gateway_dotnet/.env.example obs_gateway_dotnet/.env
 ```
 
 각 `.env.example`에는 모든 지원 키와 상세 설명이 포함되어 있습니다. 특히
 다음 값들을 확인하십시오.
 
-- `agent/.env`
+- `agent_python/.env`
   - `AZURE_OPENAI_ENDPOINT`
   - `AZURE_OPENAI_DEPLOYMENT`
   - `AZURE_OPENAI_API_VERSION`
@@ -171,7 +195,7 @@ cp obs_gateway_nodejs/.env.example obs_gateway_nodejs/.env
 # 게이트웨이 .env
 PURVIEW_TIMEOUT_SECONDS=20
 
-# agent/.env
+# agent_python/.env
 OBS_GATEWAY_TIMEOUT_SECONDS=60
 ```
 
@@ -182,7 +206,7 @@ OBS_GATEWAY_TIMEOUT_SECONDS=60
 ### Python
 
 ```bash
-obs_gateway/.venv/bin/python -m obs_gateway
+obs_gateway_python/.venv/bin/python -m obs_gateway
 ```
 
 ### TypeScript 개발 모드
@@ -190,6 +214,13 @@ obs_gateway/.venv/bin/python -m obs_gateway
 ```bash
 cd obs_gateway_nodejs
 npm run dev
+```
+
+### .NET
+
+```bash
+cd obs_gateway_dotnet
+dotnet run --project src/ObsGateway
 ```
 
 정상적으로 시작되면 기본적으로 다음 주소를 사용합니다.
@@ -210,15 +241,15 @@ curl http://127.0.0.1:4318/health
 {"status":"ok","purview_dlp_enabled":true}
 ```
 
-Python과 TypeScript 게이트웨이를 같은 포트에서 동시에 실행하면
-`EADDRINUSE` 또는 "Address already in use" 오류가 발생합니다.
+둘 이상의 게이트웨이를 같은 포트에서 동시에 실행하면 `EADDRINUSE`,
+"Address already in use" 또는 .NET의 주소 바인딩 오류가 발생합니다.
 
 ## 4. 관광 에이전트 실행
 
 게이트웨이를 실행한 상태에서 새 터미널을 열고 다음 명령을 실행합니다.
 
 ```bash
-agent/.venv/bin/python agent/agent.py
+agent_python/.venv/bin/python agent_python/agent.py
 ```
 
 에이전트는 사용자 입력을 먼저 DLP 검사한 뒤 허용된 경우에만 Azure OpenAI를
@@ -229,21 +260,21 @@ agent/.venv/bin/python agent/agent.py
 Azure OpenAI 호출 없이 Purview 정책 결과만 확인하려면 다음 명령을 사용합니다.
 
 ```bash
-agent/.venv/bin/python agent/agent.py --sit
+agent_python/.venv/bin/python agent_python/agent.py --sit
 ```
 
-기본 샘플은 `agent/sits.yaml`에 있습니다. 다른 파일을 사용하려면 경로를
+기본 샘플은 `agent_python/sits.yaml`에 있습니다. 다른 파일을 사용하려면 경로를
 전달합니다.
 
 ```bash
-agent/.venv/bin/python agent/agent.py --sit path/to/samples.yaml
+agent_python/.venv/bin/python agent_python/agent.py --sit path/to/samples.yaml
 ```
 
 Azure OpenAI 호출, 응답 DLP 검사, 텔레메트리 내보내기까지 전체 흐름을
 검증하려면 `--ai`를 추가합니다.
 
 ```bash
-agent/.venv/bin/python agent/agent.py --sit --ai
+agent_python/.venv/bin/python agent_python/agent.py --sit --ai
 ```
 
 `--ai`는 실제 Azure OpenAI 요청과 비용을 발생시킬 수 있습니다. 프롬프트
@@ -286,15 +317,14 @@ Authorization: Bearer <OBS_GATEWAY_API_KEY>
 
 ## DLP 정책 PowerShell 스크립트 주의사항
 
-루트의 PowerShell 파일은 Microsoft Purview 테넌트 구성을 변경할 수 있습니다.
+`powershells/`의 PowerShell 파일은 Microsoft Purview 테넌트 구성을 변경할 수
+있습니다.
 
-- `dlp-policy.ps1`: DLP 정책과 규칙을 생성하는 예제입니다. 파일 안에 테넌트,
-  애플리케이션 및 SIT 값이 포함될 수 있으므로 실행 전에 반드시 검토하십시오.
-- `add-obo-directline-dlp-location.ps1`: 기존 정책에 Blueprint와 OBO
-  애플리케이션 위치를 추가합니다. 기본 실행은 변경 계획을 확인하는 용도로
-  사용하고, 실제 변경 의도가 확실할 때만 `-Apply`를 사용하십시오.
+- `powershells/dlp-policy.ps1`: DLP 정책과 규칙을 생성하는 예제입니다. 파일
+  안에 테넌트, 애플리케이션 및 SIT 값이 포함될 수 있으므로 실행 전에 반드시
+  검토하십시오.
 
-두 스크립트 모두 적절한 관리자 권한과 Security & Compliance PowerShell
+스크립트 실행에는 적절한 관리자 권한과 Security & Compliance PowerShell
 연결이 필요합니다. 운영 테넌트에서 내용을 확인하지 않고 실행하지 마십시오.
 
 ## 테스트 및 품질 검사
@@ -302,7 +332,7 @@ Authorization: Bearer <OBS_GATEWAY_API_KEY>
 ### Python 게이트웨이
 
 ```bash
-cd obs_gateway
+cd obs_gateway_python
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
@@ -313,6 +343,16 @@ cd obs_gateway_nodejs
 npm run check
 npm test
 npm run build
+```
+
+### .NET 게이트웨이
+
+```bash
+cd obs_gateway_dotnet
+dotnet restore
+dotnet build
+dotnet test
+dotnet build -c Release
 ```
 
 단위 테스트는 가짜 Graph 및 텔레메트리 의존성을 사용하므로 Azure 자격 증명이
@@ -326,8 +366,9 @@ npm run build
 EADDRINUSE: address already in use 127.0.0.1:4318
 ```
 
-다른 게이트웨이가 실행 중인지 확인하십시오. Python과 TypeScript 구현 중
-하나만 실행하거나 `OBS_GATEWAY_PORT`와 에이전트 URL을 함께 변경합니다.
+다른 게이트웨이가 실행 중인지 확인하십시오. Python, TypeScript, .NET 구현 중
+하나만 실행하거나 `OBS_GATEWAY_PORT`와 `agent_python/.env`의 게이트웨이 URL을
+함께 변경합니다.
 
 ### Python 에이전트가 먼저 타임아웃됨
 

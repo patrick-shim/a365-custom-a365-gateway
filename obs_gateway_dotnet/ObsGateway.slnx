@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ObsGateway/ObsGateway.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ObsGateway.Tests/ObsGateway.Tests.csproj" />
+  </Folder>
+</Solution>
