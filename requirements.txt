@@ -1,0 +1,2 @@
+-r agent_python/requirements.txt
+-r obs_gateway_python/requirements.txt
